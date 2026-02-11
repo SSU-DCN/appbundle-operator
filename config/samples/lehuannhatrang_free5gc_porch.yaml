@@ -1,0 +1,31 @@
+apiVersion: app.example.com/v1alpha1
+kind: DependencyGroup
+metadata:
+  name: free5gc
+  namespace: default
+spec:
+  groups:
+    - name: control-plane
+      order: 0
+      components:
+        - name: db
+          order: 0
+          porchPackageRef:
+            packageName: free5gc-mongo                     
+            repository: calatog-workloads-free5gc  
+        - name: nrf
+          order: 1
+          porchPackageRef:
+            packageName: free5gc-nrf                      
+            repository: calatog-workloads-free5gc  
+    - name: user-plane
+      order: 1
+      components:
+        - name: free5gc-upf
+          order: 0
+          porchPackageRef:
+            packageName: free5gc-upf                      
+            repository: calatog-workloads-free5gc  
+
+
+            
