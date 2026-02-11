@@ -8,30 +8,32 @@ spec:
   porchIntegration:
     enabled: true
     repository: cluster1  # Name of downstream Repository CR (not URL)
-  
+
   groups:
     - name: free5gc-mongo
       order: 0
       components:
         - name: free5gc-mongo
           order: 0
-          # Controller creates PackageVariant -> Porch deploys resources
-          # No template needed - controller auto-discovers resources from package
           porchPackageRef:
-            packageName: free5gc-mongo                      # Package name in repository
-            repository: lehuannhatrang-workloads-free5gc  # Repository CR name
-            namespace: default                      # Where PackageVariant is created
-            revision: main                          # Git branch/tag
+            packageName: free5gc-mongo
+            repository: lehuannhatrang-workloads-free5gc
+            namespace: default
+            revision: main
+
     - name: free5gc-workload
       order: 1
       components:
         - name: free5gc-workload
           order: 0
-          # Controller creates PackageVariant -> Porch deploys resources
-          # No template needed - controller auto-discovers resources from package
           porchPackageRef:
-            packageName: free5gc-cp                      # Package name in repository
-            repository: lehuannhatrang-workloads-free5gc  # Repository CR name
-            namespace: default                      # Where PackageVariant is created
-            revision: main                          # Git branch/tag
+            packageName: free5gc-cp
+            repository: lehuannhatrang-workloads-free5gc
+            namespace: default
+            revision: main
+
+  dependencies:
+    - from: free5gc-mongo
+      to: free5gc-workload
+      type: strict
 

@@ -1,31 +1,68 @@
 apiVersion: app.example.com/v1alpha1
-kind: DependencyGroup
+kind: AppBundle
 metadata:
-  name: free5gc
+  name: free5gc-dependencygroup
   namespace: default
 spec:
+  porchIntegration:
+    enabled: true
+    repository: cluster1
+
   groups:
-    - name: control-plane
+    - name: platform-services
       order: 0
       components:
-        - name: db
+        - name: free5gc-mongo
           order: 0
           porchPackageRef:
-            packageName: free5gc-mongo                     
-            repository: calatog-workloads-free5gc  
-        - name: nrf
-          order: 1
-          porchPackageRef:
-            packageName: free5gc-nrf                      
-            repository: calatog-workloads-free5gc  
-    - name: user-plane
+            packageName: free5gc-mongo
+            repository: workloads-free5gc
+            namespace: default
+            revision: main
+
+    - name: core-registry
       order: 1
+      components:
+        - name: free5gc-registry
+          order: 0
+          porchPackageRef:
+            packageName: free5gc-nrf-udr
+            repository: workloads-free5gc
+            namespace: default
+            revision: main
+
+    - name: control-plane
+      order: 2
+      components:
+        - name: free5gc-cp
+          order: 0
+          porchPackageRef:
+            packageName: free5gc-cp
+            repository: workloads-free5gc
+            namespace: default
+            revision: main
+
+    - name: user-plane
+      order: 3
       components:
         - name: free5gc-upf
           order: 0
           porchPackageRef:
-            packageName: free5gc-upf                      
-            repository: calatog-workloads-free5gc  
+            packageName: free5gc-upf
+            repository: workloads-free5gc
+            namespace: default
+            revision: main
 
+  dependencies:
+    - from: platform-services
+      to: core-registry
+      type: strict
 
-            
+    - from: core-registry
+      to: control-plane
+      type: strict
+
+    - from: control-plane
+      to: user-plane
+      type: timeout
+      timeoutSeconds: 300

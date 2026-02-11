@@ -276,6 +276,7 @@ appbundle-operator/
    - Readiness gates
    - Rollback functionality
    - Metrics and monitoring
+   - Per-group `clusterName` for multi-cluster deployment (deploy each group to a different target cluster)
 
 ## How to Get Started
 
@@ -368,6 +369,7 @@ kubectl get deployment database -n sample-app -o jsonpath='{.metadata.annotation
 - Kustomize
 - OPA/Gatekeeper
 - Prometheus metrics
+- Multi-cluster deployment via per-group `clusterName`
 
 ## Performance Characteristics
 

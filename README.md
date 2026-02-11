@@ -477,4 +477,4 @@ This project is licensed under the Apache License 2.0 - see the [LICENSE](LICENS
 - [ ] Support for health checks and readiness gates
 - [ ] Helm chart for operator deployment
 - [ ] Enhanced status reporting with events
-- [ ] Multi-cluster deployment support
+- [ ] Multi-cluster deployment support (per-group `clusterName` field to target different clusters)

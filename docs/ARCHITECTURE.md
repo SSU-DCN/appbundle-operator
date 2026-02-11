@@ -17,6 +17,7 @@ AppBundle
 │   ├── Groups[]
 │   │   ├── Name
 │   │   ├── Order (deployment priority)
+│   │   ├── ClusterName (optional, target cluster - planned)
 │   │   └── Components[]
 │   │       ├── Name
 │   │       ├── Order (within group)
@@ -414,6 +415,7 @@ Future enhancements could include:
 - Batch resource creation
 - Caching of resource status
 - Event-driven reconciliation triggers
+- Per-group `clusterName` for multi-cluster deployment (see [Multi-Cluster Deployment](#multi-cluster-deployment-planned))
 
 ## Integration Points
 
@@ -435,6 +437,54 @@ Future enhancements could include:
 - **Kustomize**: Apply Kustomize transformations
 - **OPA/Gatekeeper**: Policy validation
 - **Prometheus**: Metrics and monitoring
+
+## Multi-Cluster Deployment (Planned)
+
+A planned enhancement is to add an optional `clusterName` field to each group, enabling
+deployment of individual groups to different target Kubernetes clusters.
+
+### Proposed CRD Change
+
+```yaml
+spec:
+  groups:
+    - name: control-plane
+      order: 0
+      clusterName: cluster-mgmt        # optional: deploy this group to a specific cluster
+      components:
+        - name: nrf
+          porchPackageRef:
+            packageName: free5gc-nrf
+            repository: workloads-free5gc
+
+    - name: user-plane
+      order: 1
+      clusterName: cluster-edge-01     # deploy UPF to an edge cluster
+      components:
+        - name: upf
+          porchPackageRef:
+            packageName: free5gc-upf
+            repository: workloads-free5gc
+```
+
+### Behaviour
+
+- When `clusterName` is **omitted**, the group is deployed to the local cluster (current behaviour).
+- When `clusterName` is **set**, the controller uses a kubeconfig / secret reference for that
+  cluster to apply the group's resources remotely.
+- Dependencies between groups on different clusters are still honoured — a `strict` dependency
+  will block until the remote group reports `Deployed`, and a `timeout` dependency will wait up
+  to `timeoutSeconds`.
+
+### Implementation Notes
+
+1. Add `ClusterName string` field to the `Group` struct in `api/v1alpha1/appbundle_types.go`.
+2. Store per-cluster kubeconfig in Kubernetes Secrets (e.g., `<clusterName>-kubeconfig`).
+3. Build a `client.Client` per target cluster at reconcile time (with caching).
+4. For Porch-based components the `porchIntegration.repository` or a per-group override
+   determines which downstream Porch repository receives the PackageVariant.
+5. Extend `GroupStatus` with a `ClusterName` field so users can see where each group was
+   deployed.
 
 ## Security Considerations
 
@@ -488,6 +538,32 @@ spec:
         - template:
             metadata:
               namespace: namespace1
+```
+
+### Multi-Cluster (Planned)
+
+Deploy groups to different clusters:
+```yaml
+spec:
+  groups:
+    - name: management
+      clusterName: cluster-mgmt
+      components:
+        - name: controller
+          porchPackageRef:
+            packageName: my-controller
+            repository: catalog
+    - name: workload
+      clusterName: cluster-edge
+      components:
+        - name: app
+          porchPackageRef:
+            packageName: my-app
+            repository: catalog
+  dependencies:
+    - from: management
+      to: workload
+      type: strict
 ```
 
 ### Cluster-Scoped

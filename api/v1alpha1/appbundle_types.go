@@ -99,6 +99,11 @@ type AppBundleSpec struct {
 	// PorchIntegration enables integration with Porch for package lifecycle management
 	// +optional
 	PorchIntegration *PorchIntegrationSpec `json:"porchIntegration,omitempty"`
+
+	// Dependencies defines dependency relationships between groups
+	// Each dependency specifies a "from" group that must complete before the "to" group starts
+	// +optional
+	Dependencies []Dependency `json:"dependencies,omitempty"`
 }
 
 // PorchIntegrationSpec defines configuration for Porch integration
@@ -110,6 +115,38 @@ type PorchIntegrationSpec struct {
 	// Repository is the Porch repository to use
 	// +optional
 	Repository string `json:"repository,omitempty"`
+}
+
+// DependencyType represents the type of dependency between groups
+// +kubebuilder:validation:Enum=strict;timeout
+type DependencyType string
+
+const (
+	// DependencyTypeStrict means the target group will not start until the source group is fully deployed
+	DependencyTypeStrict DependencyType = "strict"
+	// DependencyTypeTimeout means the target group will wait up to TimeoutSeconds for the source group
+	DependencyTypeTimeout DependencyType = "timeout"
+)
+
+// Dependency defines a dependency relationship between two groups
+type Dependency struct {
+	// From is the name of the source group (must be deployed first)
+	// +kubebuilder:validation:Required
+	From string `json:"from"`
+
+	// To is the name of the target group (depends on the source group)
+	// +kubebuilder:validation:Required
+	To string `json:"to"`
+
+	// Type is the dependency type: "strict" or "timeout"
+	// +kubebuilder:validation:Required
+	Type DependencyType `json:"type"`
+
+	// TimeoutSeconds is the maximum time to wait for the source group when type is "timeout"
+	// Only used when Type is "timeout"
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	TimeoutSeconds *int `json:"timeoutSeconds,omitempty"`
 }
 
 // DeploymentPhase represents the current phase of deployment

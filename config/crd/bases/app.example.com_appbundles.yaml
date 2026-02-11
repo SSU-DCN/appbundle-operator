@@ -39,6 +39,40 @@ spec:
           spec:
             description: spec defines the desired state of AppBundle
             properties:
+              dependencies:
+                description: |-
+                  Dependencies defines dependency relationships between groups
+                  Each dependency specifies a "from" group that must complete before the "to" group starts
+                items:
+                  description: Dependency defines a dependency relationship between
+                    two groups
+                  properties:
+                    from:
+                      description: From is the name of the source group (must be deployed
+                        first)
+                      type: string
+                    timeoutSeconds:
+                      description: |-
+                        TimeoutSeconds is the maximum time to wait for the source group when type is "timeout"
+                        Only used when Type is "timeout"
+                      minimum: 1
+                      type: integer
+                    to:
+                      description: To is the name of the target group (depends on
+                        the source group)
+                      type: string
+                    type:
+                      description: 'Type is the dependency type: "strict" or "timeout"'
+                      enum:
+                      - strict
+                      - timeout
+                      type: string
+                  required:
+                  - from
+                  - to
+                  - type
+                  type: object
+                type: array
               groups:
                 description: |-
                   Groups is the list of component groups to be deployed

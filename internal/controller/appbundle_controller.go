@@ -128,18 +128,35 @@ func (r *AppBundleReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return sortedGroups[i].Order < sortedGroups[j].Order
 	})
 
+	// Build a map of group name -> status for dependency checking
+	groupStatusMap := make(map[string]appv1alpha1.DeploymentPhase)
+
 	// Deploy resources group by group
 	appBundle.Status.Phase = appv1alpha1.PhaseDeploying
 	appBundle.Status.GroupStatuses = make([]appv1alpha1.GroupStatus, 0, len(sortedGroups))
 
 	for _, group := range sortedGroups {
+		// Check dependencies before deploying this group
+		if err := r.checkDependencies(ctx, appBundle, group.Name, groupStatusMap); err != nil {
+			logger.Error(err, "Dependency check failed for group", "group", group.Name)
+			groupStatus := appv1alpha1.GroupStatus{
+				Name:    group.Name,
+				Phase:   appv1alpha1.PhaseFailed,
+				Message: fmt.Sprintf("Dependency check failed: %v", err),
+			}
+			appBundle.Status.GroupStatuses = append(appBundle.Status.GroupStatuses, groupStatus)
+			return r.updateStatusWithError(ctx, appBundle, err)
+		}
+
 		groupStatus, err := r.reconcileGroup(ctx, appBundle, group)
 		if err != nil {
 			logger.Error(err, "Failed to reconcile group", "group", group.Name)
 			appBundle.Status.GroupStatuses = append(appBundle.Status.GroupStatuses, groupStatus)
+			groupStatusMap[group.Name] = appv1alpha1.PhaseFailed
 			return r.updateStatusWithError(ctx, appBundle, err)
 		}
 		appBundle.Status.GroupStatuses = append(appBundle.Status.GroupStatuses, groupStatus)
+		groupStatusMap[group.Name] = appv1alpha1.PhaseDeployed
 	}
 
 	// All groups deployed successfully
@@ -161,6 +178,52 @@ func (r *AppBundleReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	}
 
 	return ctrl.Result{}, nil
+}
+
+// checkDependencies verifies that all dependencies for a target group are satisfied
+func (r *AppBundleReconciler) checkDependencies(ctx context.Context, appBundle *appv1alpha1.AppBundle, groupName string, groupStatusMap map[string]appv1alpha1.DeploymentPhase) error {
+	logger := log.FromContext(ctx)
+
+	for _, dep := range appBundle.Spec.Dependencies {
+		if dep.To != groupName {
+			continue
+		}
+
+		fromStatus, exists := groupStatusMap[dep.From]
+		if !exists {
+			return fmt.Errorf("dependency group %q has not been processed yet (required by %q)", dep.From, groupName)
+		}
+
+		switch dep.Type {
+		case appv1alpha1.DependencyTypeStrict:
+			if fromStatus != appv1alpha1.PhaseDeployed {
+				return fmt.Errorf("strict dependency not satisfied: group %q is in phase %q, expected Deployed", dep.From, fromStatus)
+			}
+			logger.Info("Strict dependency satisfied", "from", dep.From, "to", dep.To)
+
+		case appv1alpha1.DependencyTypeTimeout:
+			if fromStatus == appv1alpha1.PhaseDeployed {
+				logger.Info("Timeout dependency satisfied (group already deployed)", "from", dep.From, "to", dep.To)
+				continue
+			}
+			timeoutSec := 300 // default timeout
+			if dep.TimeoutSeconds != nil {
+				timeoutSec = *dep.TimeoutSeconds
+			}
+			logger.Info("Timeout dependency: source group not yet deployed, proceeding after timeout allowance",
+				"from", dep.From, "to", dep.To, "timeoutSeconds", timeoutSec)
+			// In the current sequential reconcile loop, if we reach here the from group
+			// was already processed but is not Deployed (i.e., it failed). For timeout
+			// type we log a warning and continue rather than blocking.
+			logger.Info("WARNING: timeout dependency source group not fully deployed, proceeding anyway",
+				"from", dep.From, "status", fromStatus, "to", dep.To)
+
+		default:
+			return fmt.Errorf("unknown dependency type %q for dependency from %q to %q", dep.Type, dep.From, dep.To)
+		}
+	}
+
+	return nil
 }
 
 // reconcileGroup reconciles a single group of components
